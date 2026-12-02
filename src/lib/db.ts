@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import type { StoredVector } from "@/lib/rag/engine";
 import {
   Category,
   CategoryBudget,
@@ -18,6 +19,7 @@ class FintrxDB extends Dexie {
   categories!: Table<Category, string>;
   recurring!: Table<RecurringTemplate, string>;
   meta!: Table<MetaEntry, string>;
+  embeddings!: Table<StoredVector, string>;
 
   constructor() {
     super("fintrx");
@@ -27,6 +29,15 @@ class FintrxDB extends Dexie {
       categories: "id",
       recurring: "id",
       meta: "key",
+    });
+    // v2: on-device vectors for Ask AI retrieval (RAG). Local only.
+    this.version(2).stores({
+      transactions: "id, date, category, type",
+      budgets: "category",
+      categories: "id",
+      recurring: "id",
+      meta: "key",
+      embeddings: "id, model",
     });
   }
 }

@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Transaction, Category } from "@/types";
-import { askFintrx, monthlyInsights } from "@/lib/ai";
+import { monthlyInsights } from "@/lib/ai";
+import { askWithRag } from "@/lib/rag/ask";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,8 +43,8 @@ export function AskAi({ transactions, categories }: AskAiProps) {
     setInput("");
     setBusy(true);
     try {
-      const answer = await askFintrx(question, transactions, categories);
-      push({ role: "assistant", content: answer || "No answer came back." });
+      const r = await askWithRag(question, transactions, categories);
+      push({ role: "assistant", content: r.text || "No answer came back." });
     } catch (err) {
       push({ role: "assistant", content: `Something went wrong: ${String(err)}` });
     } finally {
@@ -74,8 +75,10 @@ export function AskAi({ transactions, categories }: AskAiProps) {
           Ask your money
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          Answers come from a one-time request to an AI provider. FinTRX stores
-          nothing on any server; your history lives only on this device.
+          Questions are matched against your transactions on this device using a
+          local embedding model and vector search. No API key, no server, and
+          your history never leaves this device. (The first question downloads a
+          small model once.)
         </p>
       </CardHeader>
       <Separator />
