@@ -63,10 +63,14 @@ On desktop you get a full dashboard - charts, budgets, transactions, and Ask AI 
 - Per-category monthly budgets
 - Progress bars that turn red the moment you cross a limit
 
-**Ask AI**
+**Ask AI (on-device RAG, no API key)**
 - Plain-language questions about your own money - "How much did I spend on groceries this month?"
-- Monthly insights generated from your actual transactions
-- Runs through FinTRX's own stateless proxy, so the API key never ships to your device
+- Retrieval-augmented: each transaction is embedded with a local sentence model (all-MiniLM-L6-v2, 384 dims, runs in the browser/app via ONNX/WASM), stored as vectors in IndexedDB, and searched with an in-memory cosine vector index. Only new or edited transactions are re-embedded.
+- Answers are composed on-device from the retrieved transactions. No key, no server, no cost. The first question downloads the ~23 MB model once.
+- Optional, opt-in: store your own OpenAI key in `localStorage` (`fintrx_openai_key`) to use OpenAI `text-embedding-3-small` embeddings and `gpt-4o-mini` answers, or set `fintrx_ollama_model` to answer with a local Ollama model. Not required, and not enabled by default.
+- Monthly insights and category suggestion still use FinTRX's stateless Groq proxy (needs `GROQ_API_KEY` on the deployment).
+
+Retrieval speed, measured (`npm test`, Node + ONNX runtime, 600 transactions): vector search p95 about 0.3 ms, query embedding p50 about 1 ms, end-to-end retrieval p95 about 2 ms, well inside a 50 ms budget. Browser WASM timings are slower; the test asserts the 50 ms budget on the Node run only.
 
 **Own your data**
 - Everything lives in your device's local storage (IndexedDB via Dexie)
@@ -75,7 +79,7 @@ On desktop you get a full dashboard - charts, budgets, transactions, and Ask AI 
 
 ## Privacy
 
-Transactions, budgets, and categories never leave your device. FinTRX stores nothing server-side. Ask AI sends one stateless request per question through FinTRX's proxy to the AI provider (Groq); the provider's own privacy policy governs that request, and FinTRX retains nothing from it. Full text: [fintrx.vercel.app/privacy](https://fintrx.vercel.app/privacy).
+Transactions, budgets, and categories never leave your device. FinTRX stores nothing server-side. Ask AI runs entirely on-device by default (local embeddings, local vector search). Only the optional insights and category-suggestion features, and Ask AI if you opt in to OpenAI, send a stateless request to an AI provider; that provider's privacy policy governs it and FinTRX retains nothing. Full text: [fintrx.vercel.app/privacy](https://fintrx.vercel.app/privacy).
 
 ## Tech stack
 
@@ -85,7 +89,7 @@ Transactions, budgets, and categories never leave your device. FinTRX stores not
 | UI | React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui |
 | Motion | framer-motion (spring physics, gestures) |
 | Data | Dexie (IndexedDB) - fully local-first |
-| AI | Stateless Vercel serverless proxy over Groq |
+| AI | On-device RAG: transformers.js embeddings (all-MiniLM-L6-v2), IndexedDB vectors, flat cosine index; optional OpenAI/Ollama; stateless Groq proxy for insights |
 | CI/CD | GitHub Actions (signed AAB + APK), Vercel (web) |
 
 ## Project structure
@@ -97,6 +101,7 @@ src/
     ui/            # shadcn/ui primitives
   hooks/           # Dexie-backed data hooks
   lib/             # db (Dexie), ai client, platform (haptics, status bar)
+  lib/rag/         # embedder, vector index, retrieval engine, answer composer, tests
   pages/           # web routes: landing, app, privacy
 android/           # Capacitor Android project
 api/               # stateless AI proxy (Vercel serverless)
@@ -109,11 +114,12 @@ docs/screenshots/  # screenshots used in this README
 ```bash
 npm install
 npm run dev            # web app at localhost:5173
+npm test               # RAG retrieval tests + latency benchmark (downloads the model once)
 
 npx cap sync android   # then open android/ in Android Studio
 ```
 
-The AI proxy needs `GROQ_API_KEY` in your Vercel (or `.env`) environment; the app works without it minus Ask AI.
+Ask AI works with no key. The Groq proxy (insights, category suggestion) needs `GROQ_API_KEY` in your Vercel (or `.env`) environment; without it those two features are unavailable.
 
 ## Release
 
